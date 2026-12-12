@@ -1,6 +1,13 @@
 import type { DocumentsResponse } from "../types/document";
+import { handleUnauthorized } from "@/lib/api";
 
 const API = `${import.meta.env.VITE_API_URL}/api/documents`;
+
+function handleResponse(response: Response) {
+    if (response.status === 401) {
+        handleUnauthorized();
+    }
+}
 
 const headers = () => ({
     Authorization:
@@ -15,6 +22,7 @@ export const documentApi = {
             headers: headers(),
         });
 
+        handleResponse(res);
         if (!res.ok)
             throw new Error("Failed to fetch documents");
 
@@ -37,6 +45,7 @@ export const documentApi = {
             }
         );
 
+        handleResponse(res);
         if (!res.ok)
             throw new Error("Upload failed");
 
@@ -54,6 +63,7 @@ export const documentApi = {
             }
         );
 
+        handleResponse(res);
         if (!res.ok)
             throw new Error("Delete failed");
 
@@ -67,6 +77,7 @@ export const documentApi = {
             }
         );
 
+        handleResponse(response);
         if (!response.ok)
             throw new Error("Download failed");
 
@@ -99,6 +110,9 @@ export const documentApi = {
             }
         );
 
+        handleResponse(response);
+        if (!response.ok)
+            throw new Error("Failed to view document");
         const url = URL.createObjectURL(await response.blob());
 
         window.open(url, "_blank");

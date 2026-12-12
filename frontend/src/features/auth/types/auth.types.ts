@@ -10,6 +10,9 @@ export interface User {
     fullName: string;
     email: string;
     role: "ADMIN" | "EMPLOYEE";
+    department?: {
+        name: string;
+    } | null;
 }
 
 export interface AuthResponse {
@@ -22,5 +25,5 @@ export interface AuthContextType {
     isAuthenticated: boolean;
 
     login: (token: string, user: User) => void;
-    logout: () => void;
+    logout: () => Promise<void>;
 }

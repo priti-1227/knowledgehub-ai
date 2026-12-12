@@ -41,7 +41,14 @@ export async function loginUser(
         await prisma.user.findUnique({
             where: {
                 email: data.email
-            }
+            },
+            include: {
+                department: {
+                    select: {
+                        name: true,
+                    },
+                },
+            },
         });
     if (!user) {
         throw new ApiError(
@@ -66,7 +73,13 @@ export async function loginUser(
         role: user.role,
     });
     return {
-        user,
+        user: {
+            id: user.id,
+            fullName: user.fullName,
+            email: user.email,
+            role: user.role,
+            department: user.department,
+        },
         token,
     };
 }

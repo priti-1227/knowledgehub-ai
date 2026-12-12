@@ -1,8 +1,24 @@
 import { Router } from "express";
-import { register } from "./auth.controller.js";
-import { login } from "./auth.controller.js";
+import { login, logout, register } from "./auth.controller.js";
+import { authenticate } from "@/middleware/authenticate.js";
 
 const router = Router();
+export const logoutRoutes = Router();
+/**
+ * @swagger
+ * /api/v1/auth/logout:
+ *   post:
+ *     summary: Log out the authenticated user and revoke the bearer token
+ *     tags:
+ *       - Authentication
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Logged out successfully
+ *       401:
+ *         description: Missing, invalid, expired, or revoked token
+ */
 /**
  * @swagger
  * /api/auth/login:
@@ -94,4 +110,7 @@ router.post("/login", login);
  *         description: User already exists
  */
 router.post("/register", register);
+
+logoutRoutes.post("/logout", authenticate, logout);
+
 export default router;

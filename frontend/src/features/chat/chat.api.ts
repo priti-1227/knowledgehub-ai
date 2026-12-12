@@ -1,6 +1,7 @@
 import type {
     ChatApiResponse,
 } from "./chat.types";
+import { handleUnauthorized } from "@/lib/api";
 
 
 const API_BASE_URL =
@@ -44,6 +45,10 @@ export async function askAI(
             }),
         },
     );
+
+    if (response.status === 401) {
+        handleUnauthorized();
+    }
 
     if (!response.ok) {
 

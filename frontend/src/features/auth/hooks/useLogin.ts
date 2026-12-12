@@ -9,7 +9,7 @@ export function useLogin() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
-  const { login: authLogin } = useAuth();
+  const { login: authLogin, logout: authLogout } = useAuth();
 
   const login = async (data: LoginInput) => {
     setIsLoading(true);
@@ -31,13 +31,11 @@ export function useLogin() {
   const logout = async () => {
     setIsLoading(true);
     try {
-      await authApi.logout();
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      navigate("/login");
+      await authLogout();
     } catch (err: any) {
       console.error("Logout failed:", err);
     } finally {
+      navigate("/login", { replace: true });
       setIsLoading(false);
     }
   };

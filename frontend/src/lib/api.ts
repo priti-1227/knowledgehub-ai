@@ -1,5 +1,9 @@
 import { API_BASE_URL } from "@/config/api";
 
+export function handleUnauthorized() {
+    window.dispatchEvent(new Event("auth:unauthorized"));
+}
+
 export async function apiFetch<T>(
     endpoint: string,
     options: RequestInit = {}
@@ -19,6 +23,10 @@ export async function apiFetch<T>(
         ...options,
         headers,
     });
+
+    if (response.status === 401) {
+        handleUnauthorized();
+    }
 
     if (!response.ok) {
         const error = await response.json().catch(() => ({ message: "An error occurred" }));

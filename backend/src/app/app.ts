@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
-import authRoutes from "@/modules/auth/auth.routes.js";
+import authRoutes, { logoutRoutes } from "@/modules/auth/auth.routes.js";
 import { errorMiddleware } from "@/middleware/error.middleware.js";
 import documentRoutes from "@/modules/document/document.routes.js";
 import departmentRoutes from "@/modules/department/department.routes.js";
@@ -28,6 +28,7 @@ app.get("/api/health", (_, res) => {
     });
 });
 app.use("/api/auth", authRoutes);
+app.use("/api/v1/auth", logoutRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/departments", departmentRoutes);
 

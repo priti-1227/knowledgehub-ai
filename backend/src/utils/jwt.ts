@@ -1,9 +1,19 @@
+import { createHash } from "node:crypto";
 import jwt from "jsonwebtoken";
 
 export interface JwtPayload {
     id: string;
     email: string;
     role: string;
+    exp?: number;
+}
+
+export function getTokenRevocationKey(token: string): string {
+    const tokenHash = createHash("sha256")
+        .update(token)
+        .digest("hex");
+
+    return `auth:revoked:${tokenHash}`;
 }
 
 export function generateToken(payload: JwtPayload): string {

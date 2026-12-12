@@ -1,10 +1,17 @@
 import { API_BASE_URL } from "@/config/api";
+import { handleUnauthorized } from "@/lib/api";
 import type {
     DepartmentResponse,
     CreateDepartmentPayload,
 } from "../types/department";
 
 const API_URL = `${API_BASE_URL}/api/departments`;
+
+function handleResponse(response: Response) {
+    if (response.status === 401) {
+        handleUnauthorized();
+    }
+}
 
 function getAuthHeaders() {
     const token = localStorage.getItem("token");
@@ -21,6 +28,7 @@ export const departmentApi = {
             headers: getAuthHeaders(),
         });
 
+        handleResponse(response);
         if (!response.ok) {
             throw new Error("Failed to fetch departments.");
         }
@@ -35,6 +43,7 @@ export const departmentApi = {
             body: JSON.stringify(data),
         });
 
+        handleResponse(response);
         if (!response.ok) {
             const error = await response.json();
             throw new Error(error.message);
@@ -50,6 +59,7 @@ export const departmentApi = {
             body: JSON.stringify(data),
         });
 
+        handleResponse(response);
         if (!response.ok) {
             const error = await response.json();
             throw new Error(error.message);
@@ -77,6 +87,7 @@ export const departmentApi = {
 
         );
 
+        handleResponse(response);
         if (!response.ok)
 
             throw new Error("Delete failed");
