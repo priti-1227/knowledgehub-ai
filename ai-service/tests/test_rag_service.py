@@ -9,7 +9,9 @@ from src.retrieval.retriever import Retriever
 from src.vectordb.vector_store import (
     PostgresVectorStore,
 )
-
+from src.retrieval.evidence_analyzer import EvidenceAnalyzer
+from src.retrieval.grounding import GroundingValidator
+from src.security.access_context import AccessContext
 
 def test_rag_service():
 
@@ -39,13 +41,13 @@ def test_rag_service():
     # llm_client = (
     #     MockLLMClient()
     # )
-    config = LLMConfig(
-        provider="local",
-        model="llama3.2:3b",
-        base_url="http://localhost:11434",
-    )
+    # config = LLMConfig(
+    #     provider="local",
+    #     model="llama3.2:3b",
+    #     base_url="http://localhost:11434",
+    # )
 
-    llm_client = create_llm_client(config)
+    llm_client = create_llm_client(LLMConfig())
 
     # -----------------------------------------
     # Create RAG service
@@ -56,6 +58,9 @@ def test_rag_service():
         context_builder=context_builder,
         prompt_builder=prompt_builder,
         llm_client=llm_client,
+        grounding_validator=GroundingValidator(minimum_score=-100.0),
+        evidence_analyzer=EvidenceAnalyzer(llm_client=llm_client),
+        
     )
 
     # -----------------------------------------
@@ -70,6 +75,12 @@ def test_rag_service():
         question=question,
         top_k=3,
         similarity_threshold=0.5,
+        access_context=AccessContext(
+            user_id="test-user",
+            department="HR",  # match the department of your uploaded PDF
+            roles=["ADMIN"],
+            is_admin=True,
+        ),
     )
 
     # -----------------------------------------

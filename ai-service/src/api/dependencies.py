@@ -2,6 +2,7 @@ from functools import lru_cache
 
 from src.embeddings.embedder import Embedder
 from src.llm.config import LLMConfig
+from src.llm.llm_client import LLMClient
 from src.llm.llm_factory import create_llm_client
 from src.prompts.prompt_builder import PromptBuilder
 from src.rag_service import RAGService
@@ -18,7 +19,11 @@ from src.retrieval.evidence_analyzer import (
     EvidenceAnalyzer,
 )
 
-
+@lru_cache(maxsize=1)
+def get_llm_client() -> LLMClient:
+    """Instantiate the configured LLM provider (online Groq or offline Ollama) once."""
+    config = LLMConfig()
+    return create_llm_client(config)
 @lru_cache(maxsize=1)
 def get_rag_service() -> RAGService:
     """
@@ -34,15 +39,16 @@ def get_rag_service() -> RAGService:
         vector_store=vector_store,
     )
 
-    config = LLMConfig(
-            provider="local",
-    model="llama3.2:3b",
-    base_url="http://localhost:11434",
-    )
+    # config = LLMConfig(
+    #         provider="local",
+    # model="llama3.2:3b",
+    # base_url="http://localhost:11434",
+    # )
 
-    llm_client = create_llm_client(
-        config
-    )
+    # llm_client = create_llm_client(
+    #     config
+    # )
+    llm_client = get_llm_client()
     evidence_analyzer = EvidenceAnalyzer(
     llm_client=llm_client,
 )

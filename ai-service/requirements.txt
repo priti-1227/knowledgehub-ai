@@ -8,3 +8,4 @@ python-multipart
 python-dotenv
 sentence-transformers
 psycopg[binary]
+openai>=1.55.0
