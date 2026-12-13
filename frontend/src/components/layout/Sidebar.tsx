@@ -1,7 +1,13 @@
 import { sidebarItems } from "./sidebar-items";
 import NavItem from "./NavItem";
+import { useAuth } from "@/hooks/useAuth";
 
 export default function Sidebar() {
+    const { user } = useAuth();
+    const visibleItems = sidebarItems.filter(
+        (item) => !item.adminOnly || user?.role === "ADMIN"
+    );
+
     return (
         <aside className="w-64 border-r bg-white h-screen flex flex-col">
             <div className="border-b p-6">
@@ -15,7 +21,7 @@ export default function Sidebar() {
             </div>
 
             <nav className="flex-1 p-4 space-y-2">
-                {sidebarItems.map((item) => (
+                {visibleItems.map((item) => (
                     <NavItem
                         key={item.path}
                         {...item}

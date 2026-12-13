@@ -6,29 +6,28 @@ import type { CreateDepartmentDTO, UpdateDepartmentDTO } from "./department.type
 export async function createDepartmentService(
     data: CreateDepartmentDTO
 ) {
-    const existingDepartment =
-        await prisma.department.findUnique({
-            where: {
-                name: data.name,
-            },
-        });
+    const existingDepartment = await prisma.department.findUnique({
+        where: { name: data.name },
+    });
 
     if (existingDepartment) {
-        throw new ApiError(
-            409,
-            "Department already exists."
-        );
+        throw new ApiError(409, "Department already exists.");
     }
 
-    const department =
-        await prisma.department.create({
+    try {
+        return await prisma.department.create({
             data: {
                 name: data.name,
-                description: data.description || null,
+                description: data.description?.trim() || null,
             },
         });
-
-    return department;
+    } catch (error) {
+        const prismaError = error as { code?: string };
+        if (prismaError.code === "P2002") {
+            throw new ApiError(409, "Department already exists.");
+        }
+        throw error;
+    }
 }
 export async function getDepartmentsService() {
 

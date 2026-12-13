@@ -21,25 +21,19 @@ export async function createDepartment(
     return res.status(201).json({
         success: true,
         message: "Department created successfully.",
-        department,
+        data: department,
     });
 }
 export async function getDepartments(
     req: Request,
     res: Response
 ) {
-
-    const departments =
-        await getDepartmentsService();
-
+    const departments = await getDepartmentsService();
     return res.json({
-
         success: true,
-
-        departments,
-
+        message: "Departments retrieved successfully.",
+        data: departments,
     });
-
 }
 export async function updateDepartmentController(
     req: Request<{ id: string }>,
@@ -53,7 +47,8 @@ export async function updateDepartmentController(
 
     res.json({
         success: true,
-        department,
+        message: "Department updated successfully.",
+        data: department,
     });
 }
 

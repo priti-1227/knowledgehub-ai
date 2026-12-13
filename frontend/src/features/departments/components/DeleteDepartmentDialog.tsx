@@ -26,9 +26,10 @@ export default function DeleteDepartmentDialog({
     const deleteDepartment = useDeleteDepartment();
 
     if (!department) return null;
+    const selectedDepartment = department;
 
     function handleDelete() {
-        deleteDepartment.mutate(department.id, {
+        deleteDepartment.mutate(selectedDepartment.id, {
             onSuccess() {
                 onOpenChange(false);
             },
@@ -45,7 +46,7 @@ export default function DeleteDepartmentDialog({
 
                     <AlertDialogDescription>
                         Are you sure you want to delete{" "}
-                        <strong>{department.name}</strong> ?
+                        <strong>{selectedDepartment.name}</strong> ?
                         This action cannot be undone.
                     </AlertDialogDescription>
                 </AlertDialogHeader>

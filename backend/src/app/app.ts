@@ -6,6 +6,7 @@ import authRoutes, { logoutRoutes } from "@/modules/auth/auth.routes.js";
 import { errorMiddleware } from "@/middleware/error.middleware.js";
 import documentRoutes from "@/modules/document/document.routes.js";
 import departmentRoutes from "@/modules/department/department.routes.js";
+import userRoutes from "@/modules/user/user.routes.js";
 import { setupSwagger } from "@/config/swagger.js";
 import aiRoutes from "@/routes/ai.routes.js";
 
@@ -31,6 +32,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/v1/auth", logoutRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/departments", departmentRoutes);
+app.use("/api/users", userRoutes);
 
 app.use("/api/v1", aiRoutes);
 app.use(errorMiddleware);

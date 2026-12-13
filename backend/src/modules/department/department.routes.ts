@@ -83,6 +83,7 @@ router.post(
 router.get(
     "/",
     authenticate,
+    authorize("ADMIN"),
     getDepartments
 );
 

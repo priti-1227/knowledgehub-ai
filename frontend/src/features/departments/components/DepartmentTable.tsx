@@ -15,7 +15,7 @@ export default function DepartmentTable() {
         );
     }
 
-    const departments = data?.departments ?? [];
+    const departments = data?.data ?? [];
 
     if (departments.length === 0) {
         return (

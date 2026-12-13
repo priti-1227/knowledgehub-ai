@@ -57,7 +57,7 @@ export default function DepartmentsPage() {
         );
     }
 
-    const departments = data?.departments ?? [];
+    const departments = data?.data ?? [];
 
     return (
         <div className="space-y-6">

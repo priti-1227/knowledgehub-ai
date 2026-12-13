@@ -18,5 +18,6 @@ export interface UpdateDepartmentPayload
 
 export interface DepartmentResponse {
     success: boolean;
-    departments: Department[];
+    message: string;
+    data: Department[];
 }

@@ -99,14 +99,14 @@ export default function UploadDocumentDialog({
 
                         <Select
                             value={departmentId}
-                            onValueChange={setDepartmentId}
+                            onValueChange={(value) => setDepartmentId(value ?? "")}
                         >
                             <SelectTrigger>
                                 <SelectValue placeholder="Select Department" />
                             </SelectTrigger>
 
                             <SelectContent>
-                                {data?.departments.map((department) => (
+                                {data?.data.map((department) => (
                                     <SelectItem
                                         key={department.id}
                                         value={department.id}

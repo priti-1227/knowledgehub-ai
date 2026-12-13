@@ -14,9 +14,10 @@ export const sidebarItems = [
         icon: LayoutDashboard,
     },
     {
-        title: "Departments",
-        path: "/departments",
+        title: "Users & Departments",
+        path: "/users",
         icon: Building2,
+        adminOnly: true,
     },
     {
         title: "Documents",

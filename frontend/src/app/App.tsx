@@ -9,6 +9,7 @@ import DashboardPage from "@/features/dashboard/pages/DashboardPage";
 import DepartmentsPage from "@/features/departments/pages/DepartmentsPage";
 import ChatPage from "@/features/chat/pages/ChatPage";
 import DocumentsPage from "@/features/documents/pages/DocumentsPage";
+import UsersPage from "@/features/users/pages/UsersPage";
 
 
 function App() {
@@ -29,9 +30,12 @@ function App() {
         <Route element={<ProtectedRoute />}>
           <Route element={<DashboardLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/departments" element={<DepartmentsPage />} />
             <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/chat" element={<ChatPage />} />
+            <Route element={<ProtectedRoute requireAdmin />}>
+              <Route path="/users" element={<UsersPage />} />
+              <Route path="/departments" element={<DepartmentsPage />} />
+            </Route>
           </Route>
         </Route>
       </Routes>
