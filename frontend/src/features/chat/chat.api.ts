@@ -1,48 +1,36 @@
+import { API_BASE_URL } from "@/config/api";
+import { handleUnauthorized } from "@/lib/api";
 import type {
     ChatApiResponse,
+    ConversationDetail,
+    ConversationSummary,
 } from "./chat.types";
-import { handleUnauthorized } from "@/lib/api";
-
-
-const API_BASE_URL =
-    import.meta.env.VITE_API_URL ??
-    "http://localhost:5000";
 
 
 interface ApiResponse<T> {
     success: boolean;
-    data: T;
+    data?: T;
     message?: string;
 }
 
-
-export async function askAI(
-    question: string,
-): Promise<ChatApiResponse> {
-
+async function request<T>(
+    endpoint: string,
+    options: RequestInit = {},
+): Promise<ApiResponse<T>> {
     const token =
         localStorage.getItem("accessToken") ??
         localStorage.getItem("token");
+    const headers = new Headers(options.headers);
+    headers.set("Content-Type", "application/json");
+    if (token) {
+        headers.set("Authorization", `Bearer ${token}`);
+    }
 
     const response = await fetch(
-        `${API_BASE_URL}/api/v1/chat`,
+        `${API_BASE_URL}${endpoint}`,
         {
-            method: "POST",
-
-            headers: {
-                "Content-Type": "application/json",
-
-                ...(token
-                    ? {
-                        Authorization:
-                            `Bearer ${token}`,
-                    }
-                    : {}),
-            },
-
-            body: JSON.stringify({
-                question,
-            }),
+            ...options,
+            headers,
         },
     );
 
@@ -50,40 +38,71 @@ export async function askAI(
         handleUnauthorized();
     }
 
-    if (!response.ok) {
-
-        let message =
-            "Failed to get response from AI.";
-
-        try {
-            const errorData =
-                await response.json();
-
-            message =
-                errorData.message ??
-                errorData.detail ??
-                errorData.error ??
-                message;
-
-        } catch {
-            // Keep default message.
-        }
-
-        throw new Error(message);
+    let result: ApiResponse<T> | undefined;
+    try {
+        result = await response.json();
+    } catch {
+        result = undefined;
     }
 
-    const result:
-        ApiResponse<ChatApiResponse> =
-        await response.json();
+    if (!response.ok || !result?.success) {
+        throw new Error(
+            result?.message ??
+                "Failed to get response from KnowledgeHub.",
+        );
+    }
 
-    // Node wraps FastAPI response inside:
-    //
-    // {
-    //   success: true,
-    //   data: {...}
-    // }
-    //
-    // We return only data to ChatPage.
+    return result;
+}
 
+export async function askAI(
+    question: string,
+    conversationId: string | null,
+): Promise<ChatApiResponse> {
+    const result = await request<ChatApiResponse>(
+        "/api/v1/chat",
+        {
+            method: "POST",
+            body: JSON.stringify({
+                question,
+                ...(conversationId ? { conversationId } : {}),
+            }),
+        },
+    );
+
+    if (!result.data) {
+        throw new Error("The chat response was empty.");
+    }
     return result.data;
+}
+
+export async function listConversations(): Promise<ConversationSummary[]> {
+    const result = await request<ConversationSummary[]>(
+        "/api/v1/conversations",
+    );
+    if (!result.data) {
+        throw new Error("The conversation list response was empty.");
+    }
+    return result.data;
+}
+
+export async function getConversation(
+    conversationId: string,
+): Promise<ConversationDetail> {
+    const result = await request<ConversationDetail>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}`,
+    );
+    if (!result.data) {
+        throw new Error("The conversation response was empty.");
+    }
+    return result.data;
+}
+
+export async function deleteConversation(
+    conversationId: string,
+): Promise<void> {
+    await request<null>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}`,
+        { method: "DELETE" },
+    );
 }

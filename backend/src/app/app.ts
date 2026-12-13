@@ -9,6 +9,7 @@ import departmentRoutes from "@/modules/department/department.routes.js";
 import userRoutes from "@/modules/user/user.routes.js";
 import { setupSwagger } from "@/config/swagger.js";
 import aiRoutes from "@/routes/ai.routes.js";
+import conversationRoutes from "@/routes/conversation.routes.js";
 
 
 
@@ -35,6 +36,7 @@ app.use("/api/departments", departmentRoutes);
 app.use("/api/users", userRoutes);
 
 app.use("/api/v1", aiRoutes);
+app.use("/api/v1/conversations", conversationRoutes);
 app.use(errorMiddleware);
 setupSwagger(app);
 export default app;

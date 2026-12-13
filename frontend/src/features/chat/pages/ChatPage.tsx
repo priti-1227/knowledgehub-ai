@@ -1,20 +1,29 @@
 import {
     type FormEvent,
+    type MouseEvent,
+    useEffect,
     useState,
 } from "react";
 
 import {
     Loader2,
+    MessageSquare,
+    Plus,
     Send,
     Sparkles,
+    Trash2,
 } from "lucide-react";
 
 import {
     askAI,
+    deleteConversation,
+    getConversation,
+    listConversations,
 } from "../chat.api";
 
 import type {
     ChatMessage,
+    ConversationSummary,
 } from "../chat.types";
 
 import {
@@ -40,11 +49,122 @@ export default function ChatPage() {
     ] = useState(false);
 
     const [
+        loadingConversation,
+        setLoadingConversation,
+    ] = useState(false);
+
+    const [
+        conversations,
+        setConversations,
+    ] = useState<ConversationSummary[]>([]);
+
+    const [
+        activeConversationId,
+        setActiveConversationId,
+    ] = useState<string | null>(null);
+
+    const [
         error,
         setError,
     ] = useState<string | null>(
         null,
     );
+
+    useEffect(() => {
+        let cancelled = false;
+
+        listConversations()
+            .then((items) => {
+                if (!cancelled) {
+                    setConversations(items);
+                }
+            })
+            .catch((loadError: unknown) => {
+                if (!cancelled) {
+                    setError(
+                        loadError instanceof Error
+                            ? loadError.message
+                            : "Could not load chat history.",
+                    );
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    function startNewChat() {
+        setActiveConversationId(null);
+        setMessages([]);
+        setQuestion("");
+        setError(null);
+    }
+
+    async function openConversation(id: string) {
+        if (loading || loadingConversation || id === activeConversationId) {
+            return;
+        }
+
+        setActiveConversationId(id);
+        setMessages([]);
+        setError(null);
+        setLoadingConversation(true);
+
+        try {
+            const conversation = await getConversation(id);
+            setMessages(
+                conversation.messages.map((message) => ({
+                    id: message.id,
+                    role: message.role === "USER" ? "user" : "assistant",
+                    content: message.content,
+                    status: message.answerStatus ?? undefined,
+                    sources: message.sources ?? [],
+                })),
+            );
+        } catch (loadError) {
+            setError(
+                loadError instanceof Error
+                    ? loadError.message
+                    : "Could not load this conversation.",
+            );
+            setActiveConversationId(null);
+        } finally {
+            setLoadingConversation(false);
+        }
+    }
+
+    async function removeConversation(
+        event: MouseEvent<HTMLButtonElement>,
+        conversation: ConversationSummary,
+    ) {
+        event.stopPropagation();
+        if (
+            loading ||
+            loadingConversation ||
+            !window.confirm(`Delete "${conversation.title}"?`)
+        ) {
+            return;
+        }
+
+        setError(null);
+        try {
+            await deleteConversation(conversation.id);
+            setConversations((previous) =>
+                previous.filter((item) => item.id !== conversation.id),
+            );
+
+            if (activeConversationId === conversation.id) {
+                startNewChat();
+            }
+        } catch (deleteError) {
+            setError(
+                deleteError instanceof Error
+                    ? deleteError.message
+                    : "Could not delete this conversation.",
+            );
+        }
+    }
 
 
     async function handleSubmit(
@@ -88,6 +208,7 @@ export default function ChatPage() {
             const response =
                 await askAI(
                     trimmedQuestion,
+                    activeConversationId,
                 );
 
             const assistantMessage:
@@ -119,6 +240,28 @@ export default function ChatPage() {
                     assistantMessage,
                 ],
             );
+
+            setActiveConversationId(response.conversationId);
+            const updatedAt = new Date().toISOString();
+            setConversations((previous) => {
+                const existing = previous.find(
+                    (conversation) =>
+                        conversation.id === response.conversationId,
+                );
+                const updatedConversation: ConversationSummary = {
+                    id: response.conversationId,
+                    title: response.title,
+                    createdAt: existing?.createdAt ?? updatedAt,
+                    updatedAt,
+                };
+                return [
+                    updatedConversation,
+                    ...previous.filter(
+                        (conversation) =>
+                            conversation.id !== response.conversationId,
+                    ),
+                ];
+            });
 
         } catch (error) {
 
@@ -152,8 +295,8 @@ export default function ChatPage() {
             >
                 <div
                     className="
-            mx-auto flex
-            max-w-5xl
+            mx-auto flex w-full
+            max-w-7xl
             items-center gap-3
             px-6 py-4
           "
@@ -195,115 +338,182 @@ export default function ChatPage() {
 
             <main
                 className="
-          mx-auto flex w-full
-          max-w-5xl flex-1
-          flex-col px-6
+          mx-auto flex w-full max-w-7xl
+          min-h-0 flex-1 flex-col sm:flex-row
         "
             >
-                <div
+                <aside
                     className="
-            flex-1 space-y-6
-            overflow-y-auto
-            py-8
+            flex max-h-52 w-full shrink-0 flex-col
+            border-b px-4 py-3 sm:max-h-none
+            sm:w-64 sm:border-b-0 sm:border-r sm:py-5
           "
                 >
-                    {messages.length === 0 && (
-                        <EmptyState />
-                    )}
+                    <button
+                        type="button"
+                        onClick={startNewChat}
+                        disabled={loading || loadingConversation}
+                        className="
+              mb-5 flex items-center justify-center
+              gap-2 rounded-lg bg-primary px-3 py-2.5
+              text-sm font-medium text-primary-foreground
+              hover:opacity-90 disabled:opacity-50
+            "
+                    >
+                        <Plus className="h-4 w-4" />
+                        New Chat
+                    </button>
 
-                    {messages.map(
-                        (message) => (
+                    <div className="mb-2 px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Recent chats
+                    </div>
+
+                    <div className="flex flex-row gap-1 overflow-x-auto sm:flex-1 sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto">
+                        {conversations.map((conversation) => (
+                            <div
+                                key={conversation.id}
+                                className={`
+                    group flex w-52 shrink-0 items-start gap-1 rounded-lg
+                    sm:w-auto
+                    ${activeConversationId === conversation.id
+                                        ? "bg-muted"
+                                        : "hover:bg-muted/70"
+                                    }
+                  `}
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        void openConversation(conversation.id)
+                                    }
+                                    disabled={loading || loadingConversation}
+                                    className="
+                      flex min-w-0 flex-1 items-start gap-2
+                      px-2 py-2 text-left disabled:opacity-50
+                    "
+                                >
+                                    <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-sm">
+                                            {conversation.title}
+                                        </span>
+                                        <span className="block text-xs text-muted-foreground">
+                                            {formatRelativeDate(conversation.updatedAt)}
+                                        </span>
+                                    </span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    aria-label={`Delete ${conversation.title}`}
+                                    onClick={(event) =>
+                                        void removeConversation(event, conversation)
+                                    }
+                                    disabled={loading || loadingConversation}
+                                    className="
+                      m-1 rounded-md p-1.5 text-muted-foreground
+                      opacity-60 hover:bg-destructive/10
+                      hover:text-destructive disabled:opacity-30
+                    "
+                                >
+                                    <Trash2 className="h-4 w-4" />
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                </aside>
+
+                <section className="flex min-w-0 flex-1 flex-col px-6">
+                    <div className="flex-1 space-y-6 overflow-y-auto py-8">
+                        {loadingConversation && (
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                                Loading conversation...
+                            </div>
+                        )}
+
+                        {!loadingConversation && messages.length === 0 && (
+                            <EmptyState />
+                        )}
+
+                        {messages.map((message) => (
                             <ChatMessageComponent
                                 key={message.id}
                                 message={message}
                             />
-                        ),
-                    )}
+                        ))}
 
-                    {loading && (
+                        {loading && (
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                                Searching organization knowledge...
+                            </div>
+                        )}
+                    </div>
+
+                    {/* ERROR */}
+
+                    {error && (
                         <div
                             className="
-                flex items-center
-                gap-2 text-sm
-                text-muted-foreground
-              "
-                        >
-                            <Loader2
-                                className="
-                  h-4 w-4 animate-spin
-                "
-                            />
-
-                            Searching organization
-                            knowledge...
-                        </div>
-                    )}
-                </div>
-
-                {/* ERROR */}
-
-                {error && (
-                    <div
-                        className="
               mb-3 rounded-lg
               border border-destructive/40
               bg-destructive/10
               px-4 py-3
               text-sm text-destructive
             "
-                    >
-                        {error}
-                    </div>
-                )}
+                        >
+                            {error}
+                        </div>
+                    )}
 
-                {/* INPUT */}
+                    {/* INPUT */}
 
-                <form
-                    onSubmit={handleSubmit}
-                    className="
+                    <form
+                        onSubmit={handleSubmit}
+                        className="
             sticky bottom-0
             bg-background
             pb-6 pt-3
           "
-                >
-                    <div
-                        className="
+                    >
+                        <div
+                            className="
               flex items-center
               gap-2 rounded-xl
               border bg-card
               p-2 shadow-sm
             "
-                    >
-                        <input
-                            value={question}
+                        >
+                            <input
+                                value={question}
 
-                            onChange={(event) =>
-                                setQuestion(
-                                    event.target.value,
-                                )
-                            }
+                                onChange={(event) =>
+                                    setQuestion(event.target.value)
+                                }
 
-                            placeholder="
+                                placeholder="
                 Ask about a policy,
                 SOP or document...
               "
 
-                            className="
+                                className="
                 flex-1 bg-transparent
                 px-3 py-2
                 text-sm outline-none
               "
-                        />
+                            />
 
-                        <button
-                            type="submit"
+                            <button
+                                type="submit"
 
-                            disabled={
-                                loading ||
-                                !question.trim()
-                            }
+                                disabled={
+                                    loading ||
+                                    loadingConversation ||
+                                    !question.trim()
+                                }
 
-                            className="
+                                className="
                 flex h-10 w-10
                 items-center justify-center
                 rounded-lg bg-primary
@@ -313,23 +523,45 @@ export default function ChatPage() {
                 disabled:cursor-not-allowed
                 disabled:opacity-50
               "
-                        >
-                            {loading ? (
-                                <Loader2
-                                    className="
+                            >
+                                {loading ? (
+                                    <Loader2
+                                        className="
                     h-4 w-4
                     animate-spin
                   "
-                                />
-                            ) : (
-                                <Send className="h-4 w-4" />
-                            )}
-                        </button>
-                    </div>
-                </form>
+                                    />
+                                ) : (
+                                    <Send className="h-4 w-4" />
+                                )}
+                            </button>
+                        </div>
+                    </form>
+                </section>
             </main>
         </div>
     );
+}
+
+function formatRelativeDate(value: string) {
+    const timestamp = new Date(value).getTime();
+    if (!Number.isFinite(timestamp)) {
+        return "";
+    }
+
+    const days = Math.floor(
+        (Date.now() - timestamp) / (24 * 60 * 60 * 1000),
+    );
+    if (days <= 0) {
+        return "Today";
+    }
+    if (days === 1) {
+        return "Yesterday";
+    }
+    if (days < 7) {
+        return `${days} days ago`;
+    }
+    return new Date(value).toLocaleDateString();
 }
 
 

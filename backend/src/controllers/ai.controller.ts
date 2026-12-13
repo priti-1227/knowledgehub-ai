@@ -6,6 +6,7 @@ import type {
 
 import { aiService } from "../services/ai/ai.service.js";
 import { prisma } from "@/lib/prisma.js";
+import type { Prisma } from "@prisma/client";
 
 
 export const askKnowledgeHub = async (
@@ -16,6 +17,7 @@ export const askKnowledgeHub = async (
     try {
         const {
             question,
+            conversationId,
             top_k,
             similarity_threshold,
         } = req.body;
@@ -32,6 +34,24 @@ export const askKnowledgeHub = async (
             return res.status(400).json({
                 success: false,
                 message: "Question is required.",
+            });
+        }
+
+        if (Array.from(question).length > 2000) {
+            return res.status(400).json({
+                success: false,
+                message: "Question must be 2000 characters or fewer.",
+            });
+        }
+
+        if (
+            conversationId !== undefined &&
+            (typeof conversationId !== "string" ||
+                !conversationId.trim())
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid conversation ID.",
             });
         }
 
@@ -68,6 +88,73 @@ export const askKnowledgeHub = async (
                 message: "User not found.",
             });
         }
+
+        const normalizedQuestion = question.trim();
+        let conversation;
+
+        if (conversationId) {
+            conversation = await prisma.conversation.findFirst({
+                where: {
+                    id: conversationId,
+                    userId: user.id,
+                },
+            });
+
+            if (!conversation) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Conversation not found.",
+                });
+            }
+        } else {
+            const titleSource = normalizedQuestion.replace(/\s+/g, " ");
+            const title = titleSource.length > 50
+                ? `${titleSource.slice(0, 50).trimEnd()}...`
+                : titleSource;
+
+            conversation = await prisma.conversation.create({
+                data: {
+                    userId: user.id,
+                    title,
+                },
+            });
+        }
+
+        const previousMessages = await prisma.message.findMany({
+            where: {
+                conversationId: conversation.id,
+            },
+            orderBy: [
+                { createdAt: "desc" },
+                { id: "desc" },
+            ],
+            take: 6,
+            select: {
+                role: true,
+                content: true,
+            },
+        });
+
+        const chatHistory = previousMessages
+            .reverse()
+            .map((message) => ({
+                role: message.role === "USER" ? "user" as const : "assistant" as const,
+                content: message.content,
+            }));
+
+        await prisma.$transaction([
+            prisma.message.create({
+                data: {
+                    conversationId: conversation.id,
+                    role: "USER",
+                    content: normalizedQuestion,
+                },
+            }),
+            prisma.conversation.update({
+                where: { id: conversation.id },
+                data: { updatedAt: new Date() },
+            }),
+        ]);
 
         // ------------------------------------------------
         // 4. Resolve user's department
@@ -121,7 +208,10 @@ export const askKnowledgeHub = async (
             await aiService.chat({
 
                 question:
-                    question.trim(),
+                    normalizedQuestion,
+
+                chat_history:
+                    chatHistory,
 
                 user_id:
                     user.id,
@@ -141,13 +231,42 @@ export const askKnowledgeHub = async (
                     similarity_threshold ?? 0.5,
             });
 
+        await prisma.$transaction([
+            prisma.message.create({
+                data: {
+                    conversationId: conversation.id,
+                    role: "ASSISTANT",
+                    content: result.answer,
+                    answerStatus: result.answer_status,
+                    sources: result.sources.map(
+                        (source): Prisma.InputJsonObject => ({
+                            chunk_id: source.chunk_id,
+                            document_id: source.document_id,
+                            document_version_id: source.document_version_id,
+                            document_name: source.document_name,
+                            page_number: source.page_number,
+                            score: source.score,
+                        }),
+                    ),
+                },
+            }),
+            prisma.conversation.update({
+                where: { id: conversation.id },
+                data: { updatedAt: new Date() },
+            }),
+        ]);
+
         // ------------------------------------------------
         // 7. Return response
         // ------------------------------------------------
 
         return res.status(200).json({
             success: true,
-            data: result,
+            data: {
+                conversationId: conversation.id,
+                title: conversation.title,
+                ...result,
+            },
         });
 
     } catch (error) {

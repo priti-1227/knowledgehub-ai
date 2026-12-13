@@ -1,19 +1,106 @@
-from src.embeddings.embedder import Embedder
-from src.llm.mock_llm import MockLLMClient
-from src.llm.config import LLMConfig
-from src.llm.llm_factory import create_llm_client
+from src.llm.llm_client import LLMResponse
 from src.prompts.prompt_builder import PromptBuilder
 from src.rag_service import RAGService
 from src.retrieval.context_builder import ContextBuilder
-from src.retrieval.retriever import Retriever
-from src.vectordb.vector_store import (
-    PostgresVectorStore,
-)
 from src.retrieval.evidence_analyzer import EvidenceAnalyzer
 from src.retrieval.grounding import GroundingValidator
-from src.security.access_context import AccessContext
+
+
+class _EmptyRetriever:
+    def __init__(self):
+        self.query = None
+
+    def retrieve(self, **kwargs):
+        self.query = kwargs["question"]
+        return []
+
+
+class _RecordingLLM:
+    def __init__(self, content=None, error=None):
+        self.content = content
+        self.error = error
+        self.calls = []
+
+    def generate(self, system_prompt, user_prompt):
+        self.calls.append((system_prompt, user_prompt))
+        if self.error:
+            raise self.error
+        return LLMResponse(
+            content=self.content,
+            model="test-model",
+            provider="test",
+        )
+
+
+def _service_for_history_test(retriever, llm_client):
+    return RAGService(
+        retriever=retriever,
+        context_builder=ContextBuilder(),
+        prompt_builder=PromptBuilder(),
+        llm_client=llm_client,
+        grounding_validator=GroundingValidator(
+            minimum_score=-100.0,
+        ),
+        evidence_analyzer=EvidenceAnalyzer(
+            llm_client=llm_client,
+        ),
+    )
+
+
+def test_query_rewriting_uses_recent_history():
+    retriever = _EmptyRetriever()
+    llm_client = _RecordingLLM(
+        content="remote work approval process",
+    )
+    service = _service_for_history_test(retriever, llm_client)
+
+    service.answer(
+        question="Who approves it?",
+        chat_history=[
+            {"role": "user", "content": "Tell me about remote work."},
+            {"role": "assistant", "content": "The policy discusses remote work."},
+        ],
+    )
+
+    assert retriever.query == "remote work approval process"
+    assert len(llm_client.calls) == 1
+    assert "Who approves it?" in llm_client.calls[0][1]
+
+
+def test_query_rewriting_is_skipped_without_history():
+    retriever = _EmptyRetriever()
+    llm_client = _RecordingLLM(content="unused")
+    service = _service_for_history_test(retriever, llm_client)
+
+    service.answer(question="What is the leave policy?")
+
+    assert retriever.query == "What is the leave policy?"
+    assert llm_client.calls == []
+
+
+def test_query_rewriting_falls_back_when_llm_fails():
+    retriever = _EmptyRetriever()
+    llm_client = _RecordingLLM(error=RuntimeError("LLM unavailable"))
+    service = _service_for_history_test(retriever, llm_client)
+
+    service.answer(
+        question="Who approves it?",
+        chat_history=[
+            {"role": "user", "content": "Tell me about remote work."},
+        ],
+    )
+
+    assert retriever.query == "Who approves it?"
+
 
 def test_rag_service():
+    from src.embeddings.embedder import Embedder
+    from src.llm.config import LLMConfig
+    from src.llm.llm_factory import create_llm_client
+    from src.llm.mock_llm import MockLLMClient
+    from src.retrieval.retriever import Retriever
+    from src.security.access_context import AccessContext
+    from src.vectordb.vector_store import PostgresVectorStore
 
     # -----------------------------------------
     # Create dependencies

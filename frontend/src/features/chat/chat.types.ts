@@ -20,6 +20,8 @@ export interface ChatSource {
 }
 
 export interface ChatApiResponse {
+    conversationId: string;
+    title: string;
     answer: string;
     grounded: boolean;
 
@@ -35,6 +37,26 @@ export interface ChatApiResponse {
     provider?: string | null;
 
     sources: ChatSource[];
+}
+
+export interface ConversationSummary {
+    id: string;
+    title: string;
+    updatedAt: string;
+    createdAt: string;
+}
+
+export interface StoredConversationMessage {
+    id: string;
+    role: "USER" | "ASSISTANT";
+    content: string;
+    answerStatus: AnswerStatus | null;
+    sources: ChatSource[] | null;
+    createdAt: string;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+    messages: StoredConversationMessage[];
 }
 
 export interface ChatMessage {

@@ -7,6 +7,22 @@ from src.vectordb.vector_store import (
 )
 
 
+def test_prompt_builder_includes_history_as_non_evidence():
+    prompts = PromptBuilder().build(
+        question="Who approves it?",
+        context="Remote work requires manager approval.",
+        chat_history=[
+            {"role": "user", "content": "Tell me about remote work."},
+            {"role": "assistant", "content": "The policy describes remote work."},
+        ],
+    )
+
+    assert "Who approves it?" in prompts["user"]
+    assert "USER: Tell me about remote work." in prompts["user"]
+    assert "not factual evidence" in prompts["user"]
+    assert "Use only the supplied document context" in prompts["system"]
+
+
 def test_prompt_pipeline():
 
     question = (

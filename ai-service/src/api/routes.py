@@ -74,6 +74,10 @@ def chat(
 
     result = rag_service.answer(
         question=request.question,
+        chat_history=[
+            turn.model_dump()
+            for turn in request.chat_history
+        ],
 
         top_k=request.top_k,
 

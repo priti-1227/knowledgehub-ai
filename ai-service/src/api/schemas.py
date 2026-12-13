@@ -1,6 +1,10 @@
 from pydantic import BaseModel, Field
 from typing import Literal
 
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
 class ChatRequest(BaseModel):
     """
     Request sent by the main backend to the AI service.
@@ -9,6 +13,11 @@ class ChatRequest(BaseModel):
     question: str = Field(
         min_length=1,
         max_length=2000,
+    )
+
+    chat_history: list[ChatTurn] = Field(
+        default_factory=list,
+        max_length=6,
     )
 
     user_id: str
@@ -79,6 +88,15 @@ class ChatResponse(BaseModel):
     answer: str
 
     grounded: bool
+
+    answer_status: Literal[
+        "answered",
+        "answered_with_conflict",
+        "conflict",
+        "not_found",
+    ]
+
+    conflict: ConflictResponse
 
     grounding_reason: str
 

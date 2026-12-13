@@ -1,11 +1,17 @@
 export interface AIChatRequest {
     question: string;
+    chat_history: AIChatTurn[];
     user_id: string;
     department?: string | null;
     roles: string[];
     is_admin: boolean;
     top_k?: number;
     similarity_threshold?: number;
+}
+
+export interface AIChatTurn {
+    role: "user" | "assistant";
+    content: string;
 }
 
 export interface AISource {
