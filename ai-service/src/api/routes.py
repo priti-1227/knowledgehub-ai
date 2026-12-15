@@ -4,6 +4,7 @@ from fastapi import (
     APIRouter,
     Depends,
 )
+from fastapi.responses import StreamingResponse
 
 from src.api.dependencies import (
     get_rag_service,
@@ -89,6 +90,43 @@ def chat(
     )
 
     return result
+
+
+@router.post("/chat/stream")
+def chat_stream(
+    request: ChatRequest,
+
+    rag_service: Annotated[
+        RAGService,
+        Depends(get_rag_service),
+    ],
+):
+    access_context = AccessContext(
+        user_id=request.user_id,
+        department=request.department,
+        roles=tuple(request.roles),
+        is_admin=request.is_admin,
+    )
+
+    stream = rag_service.answer_stream(
+        question=request.question,
+        chat_history=[
+            turn.model_dump()
+            for turn in request.chat_history
+        ],
+        top_k=request.top_k,
+        similarity_threshold=request.similarity_threshold,
+        access_context=access_context,
+    )
+
+    return StreamingResponse(
+        stream,
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
     
 @router.post(
     "/documents/ingest",

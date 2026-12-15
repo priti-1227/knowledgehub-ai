@@ -2,6 +2,7 @@ import {
     type FormEvent,
     type MouseEvent,
     useEffect,
+    useRef,
     useState,
 } from "react";
 
@@ -15,10 +16,10 @@ import {
 } from "lucide-react";
 
 import {
-    askAI,
     deleteConversation,
     getConversation,
     listConversations,
+    streamChatMessage,
 } from "../chat.api";
 
 import type {
@@ -70,6 +71,14 @@ export default function ChatPage() {
         null,
     );
 
+    const [
+        liveStage,
+        setLiveStage,
+    ] = useState<string | null>(null);
+
+    const streamControllerRef =
+        useRef<AbortController | null>(null);
+
     useEffect(() => {
         let cancelled = false;
 
@@ -91,20 +100,29 @@ export default function ChatPage() {
 
         return () => {
             cancelled = true;
+            streamControllerRef.current?.abort();
+            streamControllerRef.current = null;
         };
     }, []);
 
     function startNewChat() {
+        streamControllerRef.current?.abort();
+        streamControllerRef.current = null;
         setActiveConversationId(null);
         setMessages([]);
         setQuestion("");
         setError(null);
+        setLiveStage(null);
+        setLoading(false);
     }
 
     async function openConversation(id: string) {
-        if (loading || loadingConversation || id === activeConversationId) {
+        if (loadingConversation || id === activeConversationId) {
             return;
         }
+
+        streamControllerRef.current?.abort();
+        streamControllerRef.current = null;
 
         setActiveConversationId(id);
         setMessages([]);
@@ -202,80 +220,134 @@ export default function ChatPage() {
 
         setQuestion("");
         setLoading(true);
+        setLiveStage("Searching authorized documents...");
 
-        try {
+        streamControllerRef.current?.abort();
+        const controller =
+            new AbortController();
+        streamControllerRef.current =
+            controller;
 
-            const response =
-                await askAI(
-                    trimmedQuestion,
-                    activeConversationId,
-                );
-
-            const assistantMessage:
-                ChatMessage = {
-
-                id: crypto.randomUUID(),
-
+        const assistantId =
+            crypto.randomUUID();
+        setMessages((previous) => [
+            ...previous,
+            {
+                id: assistantId,
                 role: "assistant",
+                content: "",
+            },
+        ]);
 
-                content:
-                    response.answer,
-
-                status:
-                    response.answer_status,
-
-                grounded:
-                    response.grounded,
-
-                conflict:
-                    response.conflict,
-
-                sources:
-                    response.sources ?? [],
+        const updateConversation =
+            (
+                conversationId: string,
+                title: string,
+            ) => {
+                setActiveConversationId(
+                    conversationId,
+                );
+                const updatedAt =
+                    new Date().toISOString();
+                setConversations((previous) => {
+                    const existing =
+                        previous.find(
+                            (conversation) =>
+                                conversation.id ===
+                                conversationId,
+                        );
+                    const updatedConversation:
+                        ConversationSummary = {
+                        id: conversationId,
+                        title,
+                        createdAt:
+                            existing?.createdAt ??
+                            updatedAt,
+                        updatedAt,
+                    };
+                    return [
+                        updatedConversation,
+                        ...previous.filter(
+                            (conversation) =>
+                                conversation.id !==
+                                conversationId,
+                        ),
+                    ];
+                });
             };
 
-            setMessages(
-                (previous) => [
-                    ...previous,
-                    assistantMessage,
-                ],
-            );
+        await streamChatMessage(
+            {
+                question: trimmedQuestion,
+                conversationId:
+                    activeConversationId,
+            },
+            {
+                onMeta: ({ conversationId, title }) => {
+                    updateConversation(
+                        conversationId,
+                        title,
+                    );
+                },
+                onStage: ({ message }) => {
+                    setLiveStage(message);
+                },
+                onToken: ({ token }) => {
+                    setMessages((previous) =>
+                        previous.map((message) =>
+                            message.id === assistantId
+                                ? {
+                                    ...message,
+                                    content:
+                                        message.content +
+                                        token,
+                                }
+                                : message,
+                        ),
+                    );
+                },
+                onDone: (payload) => {
+                    setMessages((previous) =>
+                        previous.map((message) =>
+                            message.id === assistantId
+                                ? {
+                                    ...message,
+                                    content:
+                                        payload.answer,
+                                    status:
+                                        payload.answer_status,
+                                    grounded:
+                                        payload.grounded,
+                                    conflict:
+                                        payload.conflict,
+                                    sources:
+                                        payload.sources ?? [],
+                                }
+                                : message,
+                        ),
+                    );
+                    updateConversation(
+                        payload.conversationId,
+                        payload.title,
+                    );
+                    setLiveStage(null);
+                },
+                onError: (message) => {
+                    setError(message);
+                    setLiveStage(null);
+                },
+            },
+            controller.signal,
+        );
 
-            setActiveConversationId(response.conversationId);
-            const updatedAt = new Date().toISOString();
-            setConversations((previous) => {
-                const existing = previous.find(
-                    (conversation) =>
-                        conversation.id === response.conversationId,
-                );
-                const updatedConversation: ConversationSummary = {
-                    id: response.conversationId,
-                    title: response.title,
-                    createdAt: existing?.createdAt ?? updatedAt,
-                    updatedAt,
-                };
-                return [
-                    updatedConversation,
-                    ...previous.filter(
-                        (conversation) =>
-                            conversation.id !== response.conversationId,
-                    ),
-                ];
-            });
-
-        } catch (error) {
-
-            const message =
-                error instanceof Error
-                    ? error.message
-                    : "Something went wrong.";
-
-            setError(message);
-
-        } finally {
-
-            setLoading(false);
+        if (
+            streamControllerRef.current ===
+            controller
+        ) {
+            streamControllerRef.current = null;
         }
+        setLoading(false);
+        setLiveStage(null);
     }
 
 
@@ -352,7 +424,6 @@ export default function ChatPage() {
                     <button
                         type="button"
                         onClick={startNewChat}
-                        disabled={loading || loadingConversation}
                         className="
               mb-5 flex items-center justify-center
               gap-2 rounded-lg bg-primary px-3 py-2.5
@@ -386,7 +457,6 @@ export default function ChatPage() {
                                     onClick={() =>
                                         void openConversation(conversation.id)
                                     }
-                                    disabled={loading || loadingConversation}
                                     className="
                       flex min-w-0 flex-1 items-start gap-2
                       px-2 py-2 text-left disabled:opacity-50
@@ -446,7 +516,8 @@ export default function ChatPage() {
                         {loading && (
                             <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                 <Loader2 className="h-4 w-4 animate-spin" />
-                                Searching organization knowledge...
+                                {liveStage ??
+                                    "Searching authorized documents..."}
                             </div>
                         )}
                     </div>

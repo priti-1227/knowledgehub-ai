@@ -29,7 +29,7 @@ class Reranker:
         self,
         question: str,
         results: list[RetrievalResult],
-        top_k: int = 3,
+        top_k: int = 5,
     ) -> list[RetrievalResult]:
 
         if not results:

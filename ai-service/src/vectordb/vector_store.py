@@ -1,6 +1,7 @@
 from src.utils.database import get_connection
 import json
 from src.retrieval.filters import RetrievalFilter
+from src.retrieval.models import RetrievalResult
 
 class PostgresVectorStore:
     """
@@ -227,6 +228,111 @@ class PostgresVectorStore:
                 "metadata": row[7],
                 "score": float(row[8]),
             }
+            for row in rows
+        ]
+
+    def fetch_adjacent_chunks(
+        self,
+        results: list[RetrievalResult],
+        retrieval_filter: RetrievalFilter,
+    ) -> list[RetrievalResult]:
+        if not results:
+            return []
+
+        conditions = []
+        params = []
+        neighbor_keys = set()
+        for result in results:
+            for chunk_index in (
+                result.chunk_index - 1,
+                result.chunk_index + 1,
+            ):
+                key = (
+                    result.document_version_id,
+                    result.page_number,
+                    chunk_index,
+                )
+                if key in neighbor_keys:
+                    continue
+                neighbor_keys.add(key)
+                conditions.append(
+                    "("
+                    "dc.document_version_id = %s "
+                    "AND dc.page_number IS NOT DISTINCT FROM %s "
+                    "AND dc.chunk_index = %s"
+                    ")"
+                )
+                params.extend(key)
+
+        if not conditions:
+            return []
+
+        where_conditions = [
+            "(" + " OR ".join(conditions) + ")",
+        ]
+
+        if retrieval_filter.active_versions_only:
+            where_conditions.append(
+                "dv.status = 'active'"
+            )
+
+        access_conditions = []
+        if retrieval_filter.include_public:
+            access_conditions.append(
+                "d.visibility = 'public'"
+            )
+        if retrieval_filter.department:
+            access_conditions.append(
+                "("
+                "d.visibility = 'department' "
+                "AND d.department = %s"
+                ")"
+            )
+            params.append(retrieval_filter.department)
+        if access_conditions:
+            where_conditions.append(
+                "(" + " OR ".join(access_conditions) + ")"
+            )
+
+        query = f"""
+            SELECT
+                dc.id,
+                dc.document_id,
+                dc.document_version_id,
+                dc.document_name,
+                dc.chunk_index,
+                dc.content,
+                dc.page_number,
+                dc.metadata
+            FROM document_chunks dc
+            JOIN document_versions dv
+                ON dc.document_version_id = dv.id
+            JOIN documents d
+                ON dc.document_id = d.id
+            WHERE {" AND ".join(where_conditions)}
+            ORDER BY
+                dc.document_id,
+                dc.page_number NULLS FIRST,
+                dc.chunk_index
+        """
+
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(query, params)
+                rows = cursor.fetchall()
+
+        return [
+            RetrievalResult(
+                chunk_id=row[0],
+                document_id=row[1],
+                document_version_id=row[2],
+                document_name=row[3],
+                chunk_index=row[4],
+                content=row[5],
+                page_number=row[6],
+                score=0.0,
+                metadata=row[7] or {},
+            )
             for row in rows
         ]
     def keyword_search(

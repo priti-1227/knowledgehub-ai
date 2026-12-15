@@ -73,6 +73,34 @@ export class AIService {
         );
     }
 
+    async chatStream(
+        payload: AIChatRequest,
+        signal?: AbortSignal,
+    ): Promise<Response> {
+        const response = await fetch(
+            `${aiConfig.baseUrl}/api/v1/chat/stream`,
+            {
+                method: "POST",
+                signal,
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Service-Api-Key":
+                        aiConfig.apiKey,
+                },
+                body: JSON.stringify(payload),
+            },
+        );
+
+        if (!response.ok) {
+            const errorBody = await response.text();
+            throw new Error(
+                `AI service error ${response.status}: ${errorBody}`,
+            );
+        }
+
+        return response;
+    }
+
 
     async ingestDocument(
         payload: AIIngestRequest

@@ -75,7 +75,7 @@ export function ChatMessage({
             text-sm leading-6
           "
                 >
-                    {message.content}
+                    {normalizeChatText(message.content)}
                 </p>
 
                 {/* SOURCES */}
@@ -146,6 +146,34 @@ export function ChatMessage({
             )}
         </div>
     );
+}
+
+function normalizeChatText(text: string): string {
+    const repaired = text.replace(
+        /[\u00c0-\u00ff][\u0080-\u00bf]{1,3}/g,
+        (sequence) => {
+            const bytes = Uint8Array.from(
+                Array.from(sequence, (character) =>
+                    character.charCodeAt(0),
+                ),
+            );
+            try {
+                return new TextDecoder("utf-8", {
+                    fatal: true,
+                }).decode(bytes);
+            } catch {
+                return sequence;
+            }
+        },
+    );
+
+    return repaired
+        .replace(/[\u00a0\u2007\u202f]/g, " ")
+        .replace(/[\u3010\u3011]/g, (bracket) =>
+            bracket === "\u3010" ? "[" : "]",
+        )
+        .replace(/([^\s])(\[Source \d+\])/g, "$1 $2")
+        .replace(/[\u0080-\u009f]/g, "");
 }
 
 

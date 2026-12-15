@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from collections.abc import Iterator
 
 
 @dataclass
@@ -40,3 +41,21 @@ class LLMClient(ABC):
         """
 
         raise NotImplementedError
+
+    def stream_generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+    ) -> Iterator[str]:
+        """
+        Stream a provider response by default.
+
+        Providers that support native streaming can override this method.
+        """
+
+        response = self.generate(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+        )
+        if response.content:
+            yield response.content

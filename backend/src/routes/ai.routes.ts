@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import {
     askKnowledgeHub,
+    askKnowledgeHubStream,
 } from "../controllers/ai.controller.js";
 
 
@@ -69,6 +70,11 @@ router.post(
     "/chat",
     authenticate,
     askKnowledgeHub
+);
+router.post(
+    "/chat/stream",
+    authenticate,
+    askKnowledgeHubStream,
 );
 /**
  * @swagger

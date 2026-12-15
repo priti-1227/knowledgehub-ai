@@ -174,6 +174,102 @@ class Retriever:
 
         return hybrid_results[:top_k]
 
+    def expand_adjacent_chunks(
+        self,
+        results: list[RetrievalResult],
+        access_context: AccessContext | None = None,
+        max_chunks: int = 10,
+    ) -> list[RetrievalResult]:
+        if max_chunks <= 0:
+            raise ValueError("max_chunks must be greater than 0.")
+        if not results:
+            return []
+
+        retrieval_filter = self._build_filter(access_context)
+        adjacent_chunks = self.vector_store.fetch_adjacent_chunks(
+            results=results,
+            retrieval_filter=retrieval_filter,
+        )
+        adjacent_by_key = {
+            (
+                chunk.document_version_id,
+                chunk.page_number,
+                chunk.chunk_index,
+            ): chunk
+            for chunk in adjacent_chunks
+        }
+
+        neighbor_scores: dict[tuple[int, int | None, int], float] = {}
+        for result in results:
+            for neighbor_index in (
+                result.chunk_index - 1,
+                result.chunk_index + 1,
+            ):
+                key = (
+                    result.document_version_id,
+                    result.page_number,
+                    neighbor_index,
+                )
+                neighbor_scores[key] = max(
+                    neighbor_scores.get(key, float("-inf")),
+                    result.score,
+                )
+
+        expanded: list[RetrievalResult] = []
+        seen_chunk_ids = set()
+
+        def append_once(chunk: RetrievalResult) -> None:
+            if (
+                chunk.chunk_id not in seen_chunk_ids
+                and len(expanded) < max_chunks
+            ):
+                seen_chunk_ids.add(chunk.chunk_id)
+                expanded.append(chunk)
+
+        for result in results:
+            append_once(result)
+            for neighbor_index in (
+                result.chunk_index - 1,
+                result.chunk_index + 1,
+            ):
+                if len(expanded) >= max_chunks:
+                    break
+                key = (
+                    result.document_version_id,
+                    result.page_number,
+                    neighbor_index,
+                )
+                neighbor = adjacent_by_key.get(key)
+                if neighbor is None:
+                    continue
+
+                metadata = dict(neighbor.metadata or {})
+                metadata["adjacent_context"] = True
+                append_once(
+                    RetrievalResult(
+                        chunk_id=neighbor.chunk_id,
+                        document_id=neighbor.document_id,
+                        document_version_id=neighbor.document_version_id,
+                        document_name=neighbor.document_name,
+                        chunk_index=neighbor.chunk_index,
+                        content=neighbor.content,
+                        page_number=neighbor.page_number,
+                        score=neighbor_scores[key],
+                        metadata=metadata,
+                    )
+                )
+
+        return sorted(
+            expanded,
+            key=lambda result: (
+                result.document_id,
+                result.page_number
+                if result.page_number is not None
+                else -1,
+                result.chunk_index,
+            ),
+        )
+
     # =====================================================
     # PRIVATE HELPERS
     # =====================================================

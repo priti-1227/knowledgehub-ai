@@ -4,6 +4,9 @@ from src.rag_service import RAGService
 from src.retrieval.context_builder import ContextBuilder
 from src.retrieval.evidence_analyzer import EvidenceAnalyzer
 from src.retrieval.grounding import GroundingValidator
+from src.retrieval.models import RetrievalResult
+from src.retrieval.retriever import Retriever
+from src.security.access_context import AccessContext
 
 
 class _EmptyRetriever:
@@ -78,6 +81,68 @@ def test_query_rewriting_is_skipped_without_history():
     assert llm_client.calls == []
 
 
+def test_query_rewriting_is_skipped_for_repeated_user_question():
+    retriever = _EmptyRetriever()
+    llm_client = _RecordingLLM(content="drifting rewrite")
+    service = _service_for_history_test(retriever, llm_client)
+
+    question = "  How many projects are listed? "
+    service.answer(
+        question=question,
+        chat_history=[
+            {"role": "user", "content": "how many   projects are listed?"},
+            {"role": "assistant", "content": "There are three projects."},
+        ],
+    )
+
+    assert retriever.query == question
+    assert llm_client.calls == []
+
+
+def test_query_rewriting_skips_self_contained_question_with_history():
+    retriever = _EmptyRetriever()
+    llm_client = _RecordingLLM(content="unused")
+    service = _service_for_history_test(retriever, llm_client)
+
+    service.answer(
+        question="How many projects are listed?",
+        chat_history=[
+            {"role": "user", "content": "Tell me about the resume."},
+            {"role": "assistant", "content": "It lists several projects."},
+        ],
+    )
+
+    assert retriever.query == "How many projects are listed?"
+    assert llm_client.calls == []
+
+
+def test_group_followup_query_expands_prior_item_names():
+    retriever = _EmptyRetriever()
+    llm_client = _RecordingLLM(
+        content=(
+            "Tell me about Project Atlas, Project Beacon, "
+            "and Project Cedar."
+        ),
+    )
+    service = _service_for_history_test(retriever, llm_client)
+
+    service.answer(
+        question="Tell me about all these projects.",
+        chat_history=[
+            {"role": "user", "content": "List all projects."},
+            {
+                "role": "assistant",
+                "content": "Project Atlas, Project Beacon, and Project Cedar.",
+            },
+        ],
+    )
+
+    assert "Project Atlas" in retriever.query
+    assert "Project Beacon" in retriever.query
+    assert "Project Cedar" in retriever.query
+    assert "specific names of every item" in llm_client.calls[0][0]
+
+
 def test_query_rewriting_falls_back_when_llm_fails():
     retriever = _EmptyRetriever()
     llm_client = _RecordingLLM(error=RuntimeError("LLM unavailable"))
@@ -91,6 +156,56 @@ def test_query_rewriting_falls_back_when_llm_fails():
     )
 
     assert retriever.query == "Who approves it?"
+
+
+def test_adjacent_chunk_expansion_is_scoped_deduplicated_and_capped():
+    def chunk(chunk_id, chunk_index, score=0.0):
+        return RetrievalResult(
+            chunk_id=chunk_id,
+            document_id=10,
+            document_version_id=20,
+            document_name="Resume",
+            chunk_index=chunk_index,
+            content=f"Chunk {chunk_index}",
+            page_number=2,
+            score=score,
+            metadata={},
+        )
+
+    class _NeighborStore:
+        retrieval_filter = None
+
+        def fetch_adjacent_chunks(self, results, retrieval_filter):
+            self.retrieval_filter = retrieval_filter
+            return [
+                chunk(1, 1),
+                chunk(3, 3),
+                chunk(3, 3),
+                chunk(5, 5),
+            ]
+
+    store = _NeighborStore()
+    retriever = Retriever(
+        embedder=None,
+        vector_store=store,
+    )
+    access_context = AccessContext(
+        user_id="employee-1",
+        department="HR",
+        roles=("EMPLOYEE",),
+    )
+
+    expanded = retriever.expand_adjacent_chunks(
+        results=[chunk(2, 2, 0.9), chunk(4, 4, 0.8)],
+        access_context=access_context,
+        max_chunks=4,
+    )
+
+    assert [result.chunk_index for result in expanded] == [1, 2, 3, 4]
+    assert len({result.chunk_id for result in expanded}) == 4
+    assert store.retrieval_filter.department == "HR"
+    assert store.retrieval_filter.include_public is True
+    assert store.retrieval_filter.active_versions_only is True
 
 
 def test_rag_service():

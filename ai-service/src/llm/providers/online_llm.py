@@ -1,3 +1,7 @@
+import json
+from collections.abc import Iterator
+
+import requests
 from openai import APIError, APITimeoutError, OpenAI
 
 from src.llm.llm_client import (
@@ -21,7 +25,7 @@ class OnlineLLMClient(LLMClient):
         base_url: str,
         api_key: str,
         timeout: int = 30,
-        temperature: float = 0.1,
+        temperature: float = 0.0,
         max_tokens: int = 1024,
     ) -> None:
         if not api_key or not api_key.strip():
@@ -32,8 +36,8 @@ class OnlineLLMClient(LLMClient):
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
-        # Groq converts temperature=0 to 1e-8; keep a small positive float
-        self.temperature = temperature if temperature > 0 else 0.01
+        self.api_key = api_key.strip()
+        self.temperature = temperature
         self.max_tokens = max_tokens
 
         self.client = OpenAI(
@@ -87,3 +91,70 @@ class OnlineLLMClient(LLMClient):
             model=self.model,
             provider="online",
         )
+
+    def stream_generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+    ) -> Iterator[str]:
+        try:
+            with requests.post(
+                f"{self.base_url}/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": self.model,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "temperature": self.temperature,
+                    "max_tokens": self.max_tokens,
+                    "stream": True,
+                },
+                stream=True,
+                timeout=(10, self.timeout),
+            ) as response:
+                response.raise_for_status()
+
+                for raw_line in response.iter_lines(
+                    decode_unicode=False,
+                    chunk_size=1,
+                ):
+                    if not raw_line:
+                        continue
+
+                    line = raw_line.decode("utf-8").strip()
+                    if not line.startswith("data:"):
+                        continue
+
+                    data = line[5:].strip()
+                    if not data:
+                        continue
+                    if data == "[DONE]":
+                        break
+
+                    try:
+                        payload = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+
+                    choices = payload.get("choices") or []
+                    if not choices:
+                        continue
+
+                    content = (
+                        choices[0].get("delta", {}).get("content")
+                    )
+                    if isinstance(content, str) and content:
+                        yield content
+        except requests.Timeout as exc:
+            raise RuntimeError(
+                f"Online LLM timed out for model '{self.model}'."
+            ) from exc
+        except requests.RequestException as exc:
+            raise RuntimeError(
+                f"Online LLM streaming error: {exc}"
+            ) from exc

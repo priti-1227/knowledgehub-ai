@@ -16,14 +16,21 @@ class ContextBuilder:
             return ""
 
         context_parts = []
-
-        for index, result in enumerate(
+        ordered_results = sorted(
             results,
-            start=1,
-        ):
+            key=lambda result: (
+                result.document_id,
+                result.page_number
+                if result.page_number is not None
+                else -1,
+                result.chunk_index,
+            ),
+        )
+
+        for result in ordered_results:
 
             source = (
-                f"{result.document_name}"
+                f"Document: {result.document_name}"
             )
 
             if result.page_number is not None:
@@ -34,8 +41,8 @@ class ContextBuilder:
 
             context_parts.append(
                 f"""
-[Source {index}]
-Document: {source}
+{source}
+Chunk: {result.chunk_index}
 Relevance Score: {result.score:.4f}
 
 Content:
